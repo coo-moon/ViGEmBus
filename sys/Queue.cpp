@@ -40,11 +40,13 @@
 #include "EmulationTargetPDO.hpp"
 #include "XusbPdo.hpp"
 #include "Ds4Pdo.hpp"
+#include "Ds5Pdo.hpp"
 
 using ViGEm::Bus::Core::PDO_IDENTIFICATION_DESCRIPTION;
 using ViGEm::Bus::Core::EmulationTargetPDO;
 using ViGEm::Bus::Targets::EmulationTargetXUSB;
 using ViGEm::Bus::Targets::EmulationTargetDS4;
+using ViGEm::Bus::Targets::EmulationTargetDS5;
 
 
 EXTERN_C_START
@@ -525,6 +527,138 @@ Bus_Ds4AwaitOutputHandler(
 exit:
 	FuncExit(TRACE_QUEUE, "status=%!STATUS!", status);
 
+	return status;
+}
+
+
+NTSTATUS
+Bus_Ds5SubmitReportHandler(
+	_In_ DMFMODULE DmfModule,
+	_In_ WDFQUEUE Queue,
+	_In_ WDFREQUEST Request,
+	_In_ ULONG IoctlCode,
+	_In_reads_(InputBufferSize) VOID* InputBuffer,
+	_In_ size_t InputBufferSize,
+	_Out_writes_(OutputBufferSize) VOID* OutputBuffer,
+	_In_ size_t OutputBufferSize,
+	_Out_ size_t* BytesReturned
+)
+{
+	UNREFERENCED_PARAMETER(DmfModule);
+	UNREFERENCED_PARAMETER(Request);
+	UNREFERENCED_PARAMETER(IoctlCode);
+	UNREFERENCED_PARAMETER(OutputBufferSize);
+	UNREFERENCED_PARAMETER(OutputBuffer);
+	UNREFERENCED_PARAMETER(BytesReturned);
+
+	NTSTATUS status;
+	EmulationTargetPDO* pdo;
+	PDS5_SUBMIT_REPORT ds5Submit = (PDS5_SUBMIT_REPORT)InputBuffer;
+
+	if (InputBufferSize < sizeof(DS5_SUBMIT_REPORT) || InputBufferSize > sizeof(DS5_SUBMIT_REPORT_EX))
+	{
+		status = STATUS_INVALID_BUFFER_SIZE;
+		goto exit;
+	}
+
+	if (InputBufferSize != ds5Submit->Size)
+	{
+		status = STATUS_INVALID_BUFFER_SIZE;
+		goto exit;
+	}
+
+	if (ds5Submit->SerialNo == 0)
+	{
+		status = STATUS_INVALID_PARAMETER;
+		goto exit;
+	}
+
+	if (!EmulationTargetPDO::GetPdoByTypeAndSerial(WdfIoQueueGetDevice(Queue), DualSenseWired, ds5Submit->SerialNo, &pdo))
+		status = STATUS_DEVICE_DOES_NOT_EXIST;
+	else
+		status = pdo->SubmitReport(ds5Submit);
+
+exit:
+	return status;
+}
+
+NTSTATUS
+Bus_Ds5RequestNotificationHandler(
+	_In_ DMFMODULE DmfModule,
+	_In_ WDFQUEUE Queue,
+	_In_ WDFREQUEST Request,
+	_In_ ULONG IoctlCode,
+	_In_reads_(InputBufferSize) VOID* InputBuffer,
+	_In_ size_t InputBufferSize,
+	_Out_writes_(OutputBufferSize) VOID* OutputBuffer,
+	_In_ size_t OutputBufferSize,
+	_Out_ size_t* BytesReturned
+)
+{
+	UNREFERENCED_PARAMETER(DmfModule);
+	UNREFERENCED_PARAMETER(Request);
+	UNREFERENCED_PARAMETER(IoctlCode);
+	UNREFERENCED_PARAMETER(OutputBufferSize);
+	UNREFERENCED_PARAMETER(InputBufferSize);
+	UNREFERENCED_PARAMETER(OutputBuffer);
+	UNREFERENCED_PARAMETER(BytesReturned);
+
+	NTSTATUS status;
+	EmulationTargetPDO* pdo;
+	PDS5_REQUEST_NOTIFICATION ds5Notify = (PDS5_REQUEST_NOTIFICATION)InputBuffer;
+
+	if (ds5Notify->SerialNo == 0)
+	{
+		status = STATUS_INVALID_PARAMETER;
+		goto exit;
+	}
+
+	if (!EmulationTargetPDO::GetPdoByTypeAndSerial(WdfIoQueueGetDevice(Queue), DualSenseWired, ds5Notify->SerialNo, &pdo))
+		status = STATUS_DEVICE_DOES_NOT_EXIST;
+	else
+	{
+		status = pdo->EnqueueNotification(Request);
+		status = (NT_SUCCESS(status)) ? STATUS_PENDING : status;
+	}
+
+exit:
+	return status;
+}
+
+NTSTATUS
+Bus_Ds5AwaitOutputHandler(
+	_In_ DMFMODULE DmfModule,
+	_In_ WDFQUEUE Queue,
+	_In_ WDFREQUEST Request,
+	_In_ ULONG IoctlCode,
+	_In_reads_(InputBufferSize) VOID* InputBuffer,
+	_In_ size_t InputBufferSize,
+	_Out_writes_(OutputBufferSize) VOID* OutputBuffer,
+	_In_ size_t OutputBufferSize,
+	_Out_ size_t* BytesReturned
+)
+{
+	UNREFERENCED_PARAMETER(Queue);
+	UNREFERENCED_PARAMETER(IoctlCode);
+	UNREFERENCED_PARAMETER(OutputBufferSize);
+	UNREFERENCED_PARAMETER(InputBufferSize);
+	UNREFERENCED_PARAMETER(InputBuffer);
+	UNREFERENCED_PARAMETER(OutputBuffer);
+	UNREFERENCED_PARAMETER(BytesReturned);
+
+	NTSTATUS status;
+	PFDO_DEVICE_DATA pDevCtx = FdoGetData(DMF_ParentDeviceGet(DmfModule));
+
+	if (!NT_SUCCESS(status = DMF_NotifyUserWithRequestMultiple_RequestProcess(
+		pDevCtx->UserNotification,
+		Request)))
+	{
+		goto exit;
+	}
+
+	status = NT_SUCCESS(status) ? STATUS_PENDING : status;
+
+exit:
 	return status;
 }
 
