@@ -75,7 +75,7 @@ namespace ViGEm::Bus::Targets
 		// DualSense: "Sony Interactive Entertainment" = 30 UTF-16 chars + header = 62 bytes
 		static const int DS5_MANUFACTURER_NAME_LENGTH = 0x3E;
 		// DualSense: "DualSense Wireless Controller" = 28 UTF-16 chars + header = 58 bytes
-		static const int DS5_PRODUCT_NAME_LENGTH = 0x3A;
+		static const int DS5_PRODUCT_NAME_LENGTH = 0x3C;
 
 		static const int DS5_REPORT_SIZE = 0x40;
 		static const int DS5_QUEUE_FLUSH_PERIOD = 0x04;
